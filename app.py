@@ -1222,16 +1222,17 @@ def parse_gallery_data():
 
 GALLERY_SEATS = parse_gallery_data()
 
+# 3階の左右対称配置
 GALLERY_LAYOUT_3F = {
-    "A": (-3.54, -1.05,  60),
-    "B": (-3.58,  0.85,  45),
-    "C": (-2.99,  2.77,  35),
-    "D": (-1.48,  4.05,  15),
-    "E": ( 0.00,  4.29,   0),
-    "F": ( 1.55,  4.05, -15),
-    "G": ( 2.95,  2.89, -35),
-    "H": ( 3.50,  0.85, -45),
-    "I": ( 3.60, -1.05, -60),
+    "A": (-3.57, -1.05,  35),
+    "B": (-3.54,  0.85,  45),
+    "C": (-2.97,  2.83,  35),
+    "D": (-1.515, 4.05,  15),
+    "E": ( 0.00,  4.29,    0),
+    "F": ( 1.515, 4.05, -15),
+    "G": ( 2.97,  2.83, -35),
+    "H": ( 3.54,  0.85, -45),
+    "I": ( 3.57, -1.05, -35),
 }
 
 GALLERY_LAYOUT_OTHER = {
@@ -1259,29 +1260,26 @@ def _gallery_split_index(floor, name):
 def draw_gallery_seat_map(floor, block=None, row=None, seat=None):
     fig, ax = plt.subplots(figsize=(11.5, 8.2))
     ax.set_facecolor("#ffffff")
-    wall = "#b0b0b0"
-    if floor == "3階":
-        ax.plot([-6.15,-6.15,-4.00],[-2.10,-5.70,4.55], color=wall, linewidth=2.0, zorder=0)
-        ax.plot([4.00,6.15,6.15],[4.55,-5.70,-2.10], color=wall, linewidth=2.0, zorder=0)
-        ax.plot([-4.00,-2.35],[4.55,4.55], color=wall, linewidth=2.0, zorder=0)
-        ax.plot([1.00,4.00],[4.55,4.55], color=wall, linewidth=2.0, zorder=0)
-    else:
-        ax.plot([-6.15,-6.15,-3.75,3.75,6.15,6.15],[-5.0,1.7,6.0,6.0,1.7,-5.0],
-                color=wall, linewidth=2.0, zorder=0)
 
-    if floor == "3階":
-        left_ys = [-1.43, 0.71, 2.90, 4.67, 5.22, 5.86, 6.37]
-        right_ys = left_ys[:]
-        for i, yy in enumerate(left_ys):
-            ax.text(-5.95, yy, f"1L{7-i}", ha="left", va="center", fontsize=8, color="#333333", zorder=20)
-            ax.text( 5.95, yy, f"1R{7-i}", ha="right", va="center", fontsize=8, color="#333333", zorder=20)
-    else:
-        for x, labels, ha in [(-6.15,["AL4","AL3","AL2"],"left"),(6.15,["AR3","AR2"],"right")]:
-            ys = [-2.2,0.0,2.0] if x < 0 else [-1.0,1.6]
-            for yy, label in zip(ys, labels):
-                ax.text(x + (0.18 if x<0 else -0.18), yy, label, ha=ha, va="center", fontsize=8, weight="bold", color="#333333",
-                        bbox=dict(facecolor="white", edgecolor="none", pad=1.5), zorder=20)
+    # 4階・5階は白紙の画像の上に「開発段階」ラベルを表示
+    if floor in ("4階", "5階"):
+        ax.set_xlim(-7.0, 7.0)
+        ax.set_ylim(-5.7, 6.6)
+        ax.set_aspect("equal")
+        ax.invert_yaxis()
+        ax.axis("off")
+        ax.set_title(f"{floor} 座席表", fontsize=15, weight="bold", pad=10)
+        ax.text(
+            0.0, 0.45, "開発段階",
+            ha="center", va="center", fontsize=34, weight="bold",
+            color="#4b5563",
+            bbox=dict(boxstyle="round,pad=0.6", facecolor="#f3f4f6", edgecolor="#9ca3af", linewidth=2.0),
+            zorder=30
+        )
+        fig.tight_layout()
+        return fig
 
+    # 3階：壁や出入り口の描写はなし
     prefix = {"3階":"1", "4階":"2", "5階":"3"}[floor]
     layout = GALLERY_LAYOUT_3F if floor == "3階" else GALLERY_LAYOUT_OTHER
     for letter in "ABCDEFGHI":
@@ -1293,17 +1291,82 @@ def draw_gallery_seat_map(floor, block=None, row=None, seat=None):
         split_index = _gallery_split_index(floor, name)
 
         if floor == "3階":
-            seat_pitch = 0.075
+            seat_pitch = 0.08
             max_seat = max(last for first, last in rows)
-            row_step = 0.205
-            thickness = 0.043
+            row_step = 0.15
+            thickness = 0.075
             back_gap = 0.30
             for idx, (first, last) in enumerate(rows):
-                x0 = (first - 1 - max_seat/2) * seat_pitch
-                x1 = (last - max_seat/2) * seat_pitch
+                count = last - first + 1
+
+                # front/backの座席数と位置を計算
+                front_rows = (
+                    rows[:split_index]
+                    if split_index is not None else rows
+                )
+                back_rows = (
+                    rows[split_index:]
+                    if split_index is not None else []
+                )
+
                 local_y = (idx - (len(rows)-1)/2) * row_step
-                if split_index is not None and idx >= split_index:
+                is_back = split_index is not None and idx >= split_index
+
+                if is_back:
                     local_y += back_gap
+
+                front_half = (
+                    max(last - first + 1 for first, last in front_rows)
+                    * seat_pitch / 2
+                    if front_rows else 0
+                )
+
+                if back_rows and name != "1E":
+                    back_centers = []
+                    for bf, bl in back_rows:
+                        back_count = bl - bf + 1
+                        if name in {"1A", "1B", "1C", "1D"}:
+                            back_centers.append(-back_count * seat_pitch / 2)
+                        else:
+                            back_centers.append(back_count * seat_pitch / 2)
+                    back_shift = -sum(back_centers) / len(back_centers)
+                else:
+                    back_shift = 0
+
+                if name == "1E" or not is_back:
+                    x0 = -count * seat_pitch / 2
+                    x1 = count * seat_pitch / 2
+
+                # B：左端を2席分内側へ
+                elif name == "1B" and idx == len(rows) - 1:
+                    x0 = -front_half + 4 * seat_pitch
+                    x1 = x0 + count * seat_pitch
+
+                # H：右端を2席分内側へ
+                elif name == "1H" and idx == len(rows) - 1:
+                    x1 = front_half - 4 * seat_pitch
+                    x0 = x1 - count * seat_pitch
+
+                # D：左端を1席分外側へ
+                elif name == "1D" and idx == len(rows) - 1:
+                    x0 = -front_half - 2.3 * seat_pitch
+                    x1 = x0 + count * seat_pitch
+
+                # F：右端を1席分外側へ
+                elif name == "1F" and idx == len(rows) - 1:
+                    x1 = front_half + 2.3 * seat_pitch
+                    x0 = x1 - count * seat_pitch
+
+                # A～Dの後方エリアは右寄せ
+                elif name in {"1A", "1B", "1C", "1D"}:
+                    x0 = -count * seat_pitch + back_shift
+                    x1 = back_shift
+
+                # F～Iの後方エリアは左寄せ
+                else:
+                    x0 = back_shift
+                    x1 = count * seat_pitch + back_shift
+
                 pts = [(x0,local_y-thickness),(x1,local_y-thickness),
                        (x1,local_y+thickness),(x0,local_y+thickness)]
                 pts = [_rotate_xy(px,py,0,0,angle) for px,py in pts]
@@ -1314,38 +1377,29 @@ def draw_gallery_seat_map(floor, block=None, row=None, seat=None):
                                        alpha=0.96, zorder=3)
                 ax.add_patch(poly)
                 if selected_row and seat is not None and first <= seat <= last:
-                    mx = ((seat-0.5)-max_seat/2)*seat_pitch
+                    mx = x0 + (seat-first+0.5)*seat_pitch
                     my = local_y
                     mx, my = _rotate_xy(mx,my,0,0,angle)
                     ax.scatter([mx+cx],[my+cy],s=40,c="#111827",edgecolors="white",linewidths=0.8,zorder=10)
-        else:
-            row_step = 0.145
-            for idx, (first, last) in enumerate(rows):
-                count = last-first+1
-                width = max(0.55, count*0.105)
-                local_y = (idx - (len(rows)-1)/2) * row_step
-                if split_index is not None and idx >= split_index:
-                    local_y += 0.30
-                x0, x1 = -width/2, width/2
-                thickness = row_step*0.42
-                pts = [(x0,local_y-thickness),(x1,local_y-thickness),
-                       (x1,local_y+thickness),(x0,local_y+thickness)]
-                pts = [_rotate_xy(px,py,0,0,angle) for px,py in pts]
-                pts = [(px+cx,py+cy) for px,py in pts]
-                selected_row = (name == block and idx+1 == row)
-                ax.add_patch(patches.Polygon(pts, closed=True, edgecolor="#333333", linewidth=0.45,
-                              facecolor="#ff5555" if selected_row else GALLERY_COLORS[letter], alpha=0.96, zorder=3))
 
         ax.text(cx, cy + 0.02, name, ha="center", va="center", fontsize=9, weight="bold", color="#243247",
                 bbox=dict(facecolor="white", alpha=0.78, edgecolor="none", pad=1.0), zorder=12)
 
     ax.set_title(f"{floor} 座席表", fontsize=15, weight="bold", pad=10)
     if floor == "3階":
-        ax.set_xlim(-7.0,7.0)
-        ax.set_ylim(-5.7,6.6)
+        ax.text(
+            0.0, 0.45, "開発段階",
+            ha="center", va="center", fontsize=34, weight="bold",
+            color="#4b5563", alpha=0.85,
+            bbox=dict(boxstyle="round,pad=0.6", facecolor="#f3f4f6", edgecolor="#9ca3af", linewidth=2.0, alpha=0.9),
+            zorder=30
+        )
+        ax.set_xlim(-7.0, 7.0)
+        ax.set_ylim(-5.7, 6.6)
         ax.set_aspect("auto")
     else:
-        ax.set_xlim(-7.0,7.0); ax.set_ylim(-5.7,6.6)
+        ax.set_xlim(-7.0, 7.0)
+        ax.set_ylim(-5.7, 6.6)
         ax.set_aspect("equal")
     ax.invert_yaxis()
     ax.axis("off")
@@ -1531,7 +1585,10 @@ with map_col:
         )
         st.pyplot(fig, use_container_width=True)
         plt.close(fig)
-        st.caption("赤色：選択した列／黒い点：指定した座席のおおよその位置（3〜5Fルート案内は順次追加予定）")
+        if view_floor == "3階":
+            st.caption("赤色：選択した列／黒い点：指定した座席のおおよその位置（3〜5Fは現在開発段階です）")
+        else:
+            st.caption("4F・5Fの座席表およびルート案内は現在開発段階です。")
 
 with info_col:
     st.subheader("移動ルート")
@@ -1564,7 +1621,7 @@ with info_col:
 
             st.write(f"{step}. ブロック間通路を進み、{dest_block}ブロック {int(dest_row)}列・{int(dest_seat)}番へ")
         else:
-            st.info(f"{dest_floor} の詳細ルート案内は今後追加予定です。現在は座席位置をマップで確認できます。")
+            st.info(f"{dest_floor} の詳細ルート案内は現在開発段階です。")
     else:
         st.info("有効な座席を選択すると、移動ルートを表示します。")
 
